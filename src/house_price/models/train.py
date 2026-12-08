@@ -18,6 +18,7 @@ from sklearn.svm import SVR
 
 from house_price.config import (
     BEST_RF_PARAMS,
+    MAX_HARGA_MODEL,
     MODEL_ARTIFACT_PATH,
     RANDOM_STATE,
     RAW_DATA_PATH,
@@ -35,6 +36,8 @@ REQUIRED_BUNDLE_KEYS: set[str] = {
     "kolom_scale",
     "median_train",
     "kategori_wilayah",
+    "scope_harga_maks",
+    "n_listing_premium_dikecualikan",
 }
 
 DEFAULT_RF_PARAM_GRID: dict[str, list[object]] = {
@@ -76,22 +79,22 @@ PARAM_GRIDS_5_MODELS: dict[str, dict[str, list[object]]] = {
 BEST_TUNED_PARAMS_5_MODELS: dict[str, dict[str, object]] = {
     "Linear Regression": {"fit_intercept": True, "positive": False},
     "Ridge Regression": {"alpha": 1.0, "fit_intercept": True, "max_iter": None},
-    "SVR (RBF)": {"C": 1.0, "epsilon": 0.01, "gamma": "auto", "kernel": "rbf"},
+    "SVR (RBF)": {"C": 1.0, "epsilon": 0.1, "gamma": "auto", "kernel": "rbf"},
     "Random Forest": {
         "bootstrap": True,
         "max_depth": None,
-        "max_features": "sqrt",
+        "max_features": 0.5,
         "min_samples_leaf": 2,
         "min_samples_split": 5,
-        "n_estimators": 300,
+        "n_estimators": 200,
     },
     "Gradient Boosting": {
         "learning_rate": 0.03,
-        "max_depth": None,
-        "max_features": "sqrt",
-        "min_samples_leaf": 4,
-        "min_samples_split": 10,
-        "n_estimators": 100,
+        "max_depth": 5,
+        "max_features": 0.5,
+        "min_samples_leaf": 2,
+        "min_samples_split": 5,
+        "n_estimators": 200,
     },
 }
 
@@ -292,7 +295,7 @@ def save_model_bundle(
     prep: PreprocessedData,
     path: Path = MODEL_ARTIFACT_PATH,
 ) -> Path:
-    """Menyimpan model terlatih dan artefak preprocessing dalam kontrak 6 kunci."""
+    """Menyimpan model, artefak preprocessing, dan metadata cakupan harga."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if hasattr(model, "n_jobs"):
         model.n_jobs = 1
@@ -303,6 +306,8 @@ def save_model_bundle(
         "kolom_scale": prep.kolom_scale,
         "median_train": prep.median_train,
         "kategori_wilayah": prep.kategori_wilayah,
+        "scope_harga_maks": prep.scope_harga_maks,
+        "n_listing_premium_dikecualikan": prep.n_listing_premium_dikecualikan,
     }
     joblib.dump(bundle, path)
     return path
@@ -314,6 +319,11 @@ def _validate_bundle(bundle: object, source_path: Path) -> dict:
     missing = REQUIRED_BUNDLE_KEYS - set(bundle.keys())
     if missing:
         raise ValueError(f"Artefak model di {source_path} kekurangan kunci wajib: {sorted(missing)}")
+    if bundle["scope_harga_maks"] != MAX_HARGA_MODEL:
+        raise ValueError(
+            f"Artefak model di {source_path} memakai batas harga "
+            f"{bundle['scope_harga_maks']}, bukan {MAX_HARGA_MODEL}."
+        )
     return bundle
 
 
@@ -336,6 +346,8 @@ def build_and_save_bundle(
         "kolom_scale": prep.kolom_scale,
         "median_train": prep.median_train,
         "kategori_wilayah": prep.kategori_wilayah,
+        "scope_harga_maks": prep.scope_harga_maks,
+        "n_listing_premium_dikecualikan": prep.n_listing_premium_dikecualikan,
     }
 
     if save_to_disk:

@@ -72,6 +72,8 @@ def get_pipeline_evaluation(_bundle: dict) -> dict[str, object]:
         "test_eval_df": test_eval_df.reset_index(drop=True),
         "n_train": len(prep.train_df),
         "n_test": len(prep.test_df),
+        "n_listing_premium_dikecualikan": prep.n_listing_premium_dikecualikan,
+        "scope_harga_maks": prep.scope_harga_maks,
     }
 
 

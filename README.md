@@ -73,7 +73,8 @@ Folder `data/processed/` dibuat otomatis saat pipeline dijalankan dan tidak disi
 | Periode pengambilan | 20 Maret sampai 21 Mei 2024 (tidak ada tanggal per listing) |
 | Berkas | `rumah123_yogya_unfiltered.csv` |
 | Ukuran mentah | 2.020 baris dan 9 kolom |
-| Ukuran setelah cleaning | 1.384 baris (68,5% dari data mentah): 1.107 data latih dan 277 data uji |
+| Ukuran setelah cleaning | 1.384 listing valid; 97 listing di atas Rp4 miliar dikecualikan dari cakupan model |
+| Data pemodelan | 1.287 listing: 1.030 data latih dan 257 data uji |
 | Lisensi di Kaggle | Attribution-NonCommercial 4.0 International (CC BY-NC 4.0) |
 
 ### Kamus data (data mentah)
@@ -120,7 +121,7 @@ Dataset analisis: 1.384 listing (data mentah setelah cleaning).
 
    Aturan domain yang ditandai (jumlah terdeteksi sebelum dibuang): non-hunian 187, kamar tidur > 10: 91, kamar mandi > 10: 71, harga tidak wajar 11, luas ≤ 15 m² 3, luas bangunan > 5.000 m² 2, luas bangunan > 3x luas tanah 9, harga per m² tanah < Rp 1 juta 4. Luas bangunan > luas tanah (495 baris) dipertahankan karena wajar untuk rumah bertingkat. Ambang batas ini adalah usulan kerja peneliti, bukan standar baku.
 
-5. **Preprocessing (anti-leakage).** Split 80/20 terstratifikasi menurut wilayah dan terkelompok menurut judul iklan; imputasi median kamar tidur dan kamar mandi dari data latih; log10 pada harga, luas tanah, dan luas bangunan; one-hot encoding wilayah (4 kelompok); *standard scaling* (hanya dipelajari dari data latih).
+5. **Cakupan model dan preprocessing (anti-leakage).** Untuk model rumah biasa, listing dengan harga penawaran di atas Rp4 miliar dikecualikan sebelum split. Dari 1.384 listing valid, 1.287 masuk cakupan model dan 97 (7,0%) dikecualikan. Data mentah dan dataset bersih tetap utuh untuk audit/EDA. Split 80/20 terstratifikasi menurut wilayah dan terkelompok menurut judul iklan; imputasi median kamar tidur dan kamar mandi dari data latih; log10 pada harga, luas tanah, dan luas bangunan; one-hot encoding wilayah (4 kelompok); *standard scaling* (hanya dipelajari dari data latih).
 6. **Seleksi fitur.** VIF dan *drop-column* CV RMSE. Fitur final (6 kolom): `log_luas_bangunan`, `log_luas_tanah`, `kamar_mandi`, dan tiga *dummy* wilayah. Kamar tidur, carport, dan `carport_kosong` tidak dipakai karena kontribusinya hampir nol.
 
 ## Pemodelan dan Hasil
@@ -132,35 +133,61 @@ Dataset analisis: 1.384 listing (data mentah setelah cleaning).
 | Model pembanding | Linear Regression, Ridge, SVR (RBF), Random Forest, Gradient Boosting |
 | Validasi | **GroupKFold** (5-fold) menurut judul iklan; tidak memakai *time series split* karena tidak ada kolom tanggal |
 | Metrik | R², MAE, RMSE, MAPE, MdAPE; evaluasi per wilayah |
-| Target awal | MAPE ≤ 20% dan R² ≥ 0,75 pada data uji |
+| Cakupan | Harga penawaran rumah sampai Rp4 miliar; listing di atas batas dikecualikan sebelum split |
+| Target | MAPE ≤ 20% dan R² ≥ 0,75 pada data uji dalam cakupan |
 
 **Perbandingan model (validasi silang GroupKFold 5-fold, skala log10):** Seluruh 5 kandidat model di-*tuning* terlebih dahulu menggunakan `GridSearchCV` dengan `GroupKFold` (5-fold) serta menyertakan kondisi `None` pada ruang pencarian hyperparameter setiap model:
 
 | Model | Baseline CV RMSE | Tuned CV RMSE | Δ RMSE | Tuned CV R² |
 |---|---:|---:|---:|---:|
-| **Random Forest** | 0,1512 | **0,1430** | **−0,0082** | **0,8353** |
-| **Gradient Boosting** | 0,1523 | 0,1456 | −0,0067 | 0,8292 |
-| **SVR (RBF)** | 0,1522 | 0,1516 | −0,0006 | 0,8138 |
-| **Ridge Regression** | 0,1640 | 0,1640 | 0,0000 | 0,7826 |
-| **Linear Regression** | 0,1640 | 0,1640 | 0,0000 | 0,7826 |
+| **Random Forest** | 0,1283 | **0,1260** | **−0,0023** | **0,8276** |
+| **Gradient Boosting** | 0,1308 | 0,1277 | −0,0031 | 0,8231 |
+| **SVR (RBF)** | 0,1371 | 0,1363 | −0,0008 | 0,7985 |
+| **Ridge Regression** | 0,1546 | 0,1546 | 0,0000 | 0,7406 |
+| **Linear Regression** | 0,1546 | 0,1546 | 0,0000 | 0,7405 |
 
-Random Forest dipilih sebagai model pemenang karena meraih skor terbaik di seluruh metrik validasi silang setelah *tuning*, memperoleh penurunan error terbesar, tahan terhadap outlier harga, dan mudah dijelaskan lewat *feature importance*. Rincian `param_grid` (termasuk kondisi `None`) serta alasan untuk setiap pilihan tercantum di bagian Modelling `prediksi.ipynb`.
+Random Forest dipilih untuk kalkulator karena memiliki CV RMSE log10 terendah di antara lima kandidat setelah *tuning*. Model ini juga menyediakan *feature importance* untuk membantu interpretasi. Rincian `param_grid` (termasuk kondisi `None`) tercantum di bagian Modelling `prediksi.ipynb`.
 
-**Model final:** Random Forest (`n_estimators=300`, `max_depth=None`, `max_features='sqrt'`, `min_samples_leaf=2`, `min_samples_split=5`, `bootstrap=True`), hasil `GridSearchCV` dengan `GroupKFold` (CV RMSE `0,1430` pada skala log10, turun dari baseline `0,1512`).
+**Model final:** Random Forest (`n_estimators=200`, `max_depth=None`, `max_features=0.5`, `min_samples_leaf=2`, `min_samples_split=5`, `bootstrap=True`), hasil `GridSearchCV` dengan `GroupKFold` (CV RMSE `0,1260` pada skala log10, turun dari baseline `0,1283`).
 
-### Hasil pada data uji (277 listing)
+### Hasil pada data uji rumah biasa (257 listing)
 
 | Metrik | Nilai | Target | Status |
 |---|---|---|---|
-| R² | 87,14% | ≥ 75% | Tercapai |
-| MAE | Rp 354.905.653 | - | - |
-| RMSE | Rp 840.362.311 | - | - |
+| R² | 82,77% | ≥ 75% | Tercapai |
+| MAE | Rp 256.466.322 | - | - |
+| RMSE | Rp 408.512.341 | - | - |
 | MdAPE | 14,17% | - | - |
-| MAPE | 21,56% | ≤ 20% | Belum tercapai |
+| MAPE | 21,82% | ≤ 20% | Belum tercapai |
 
-MAE sekitar Rp 354,9 juta berarti prediksi rata-rata meleset sekitar nilai tersebut dari harga penawaran sebenarnya. Pada rumah yang tipikal, prediksi meleset sekitar 14,2% (MdAPE).
+MAE sekitar Rp 256,5 juta berarti prediksi rata-rata meleset sekitar nilai tersebut dari harga penawaran sebenarnya. Pada rumah yang tipikal, prediksi meleset sekitar 14,2% (MdAPE). Skor Random Forest historis adalah 21,56% pada split dan cakupan harga yang berbeda. Dampak batas harga terhadap MAPE belum diukur pada sampel uji yang sama.
 
-**Kinerja per wilayah (MdAPE):** Sleman **13,39%** (200 sampel, MAPE 19,08%), Kota Yogyakarta **19,55%** (26 sampel, MAPE 32,57%), Bantul **19,64%** (44 sampel, MAPE 28,61%), dan Kulon Progo/Gunung Kidul **10,89%** (hanya 7 sampel sehingga tidak dapat disimpulkan). Model cenderung memprediksi terlalu rendah untuk rumah di atas sekitar Rp 4 miliar. Pembahasan lengkap ada di bagian Evaluasi dan Konklusi notebook final.
+**Kinerja per wilayah (MAPE):** Sleman **20,83%** (186 sampel), Kota Yogyakarta **19,97%** (22 sampel), Bantul **27,36%** (43 sampel), dan Kulon Progo/Gunung Kidul **19,48%** (hanya 6 sampel sehingga tidak dapat disimpulkan). MAPE masih tertinggi di Bantul. Pembahasan lengkap ada di bagian Evaluasi dan Konklusi notebook final.
+
+### Eksperimen penurunan MAPE
+
+Kandidat Extra Trees menggunakan luas, spesifikasi rumah, rasio luas bangunan terhadap tanah, dan estimasi pengaruh `area` pada harga. Pengaruh area dihitung dari residual harga log setelah mengontrol luas tanah dan bangunan. Estimasi area dengan sedikit listing ditarik mendekati nol. Imputasi dan statistik lokasi dipelajari dari bagian latih masing-masing fold. Pemilihan kandidat memakai MAPE harga dalam Rupiah pada `GroupKFold(5)` yang dikelompokkan menurut judul iklan.
+
+Eksperimen lanjutan menggabungkan prediksi Rupiah dari Extra Trees dengan kriteria galat absolut (55%), HistGradientBoosting (25%), dan estimasi dari delapan listing latih dengan lokasi serta spesifikasi serupa (20%). Kedua model memberi bobot lebih besar pada listing berharga rendah. Setiap fold validasi hanya membandingkan rumah dengan listing di bagian latih fold tersebut.
+
+| Model | MAPE validasi silang | MAPE uji | MdAPE uji |
+|---|---:|---:|---:|
+| Random Forest aktif | 22,62% | 21,82% | 14,17% |
+| Extra Trees dengan rasio dan efek area | 20,81% | 19,46% | 13,80% |
+| Extra Trees, HistGradientBoosting, dan listing pembanding | **19,98%** | **19,25%** | **13,65%** |
+
+Gabungan model mencapai target ≤20% pada validasi silang dan split uji ini. Skor validasi silang 19,9752% hanya 0,0248 poin persentase di bawah target dan berasal dari fold yang juga dipakai untuk memilih kandidat. Split uji sebelumnya digunakan untuk evaluasi baseline dan kandidat Extra Trees. MAPE uji Bantul pada gabungan model masih 23,40% (43 listing).
+
+Perbandingan sebelum dan sesudah pada 257 listing yang sama menunjukkan penurunan MAPE uji dari **21,82% ke 19,25%** (2,57 poin persentase). [Ringkasan revisi V2](ringkasan_revisi_v2.md) memuat alur presentasi, alasan pemilihan kandidat, dan batas kesimpulan tentang kontribusi setiap perubahan.
+
+Untuk mengulang eksperimen dari root repo di PowerShell dengan virtual environment di folder induk:
+
+```powershell
+$env:PYTHONPATH = 'src'
+..\.dsvenv\Scripts\python.exe scripts\experiment_mape.py
+```
+
+Skrip melaporkan MAPE validasi silang, MAPE pada 257 listing uji yang sama, dan evaluasi per wilayah. Model yang dipakai kalkulator Streamlit adalah Random Forest. Kandidat Extra Trees membutuhkan `area` sebagai input tambahan.
 
 ## Cara Menjalankan
 
@@ -176,21 +203,22 @@ MAE sekitar Rp 354,9 juta berarti prediksi rata-rata meleset sekitar nilai terse
    pip install -r requirements.txt
    ```
 3. Pastikan dataset `rumah123_yogya_unfiltered.csv` ada di folder utama repositori (unduh dari Kaggle melalui tautan di bagian Sitasi jika belum ada).
-4. Jalankan **`prediksi.ipynb`** dari sel paling atas secara berurutan (*Restart & Run All*). Beberapa sel memakai variabel dari sel sebelumnya, sehingga menjalankan ulang sel di tengah dapat menyebabkan `KeyError`. Tahap *grid search* 5 model membutuhkan sekitar 1 menit pada CPU modern (lebih lama pada perangkat yang lambat). Atau jalankan pipeline CLI: `python main.py` (mode cepat dengan `BEST_RF_PARAMS`) / `python main.py --grid-search` (tuning penuh ke-5 kandidat model).
-5. Periksa hasil: data mentah 2.020 baris, data bersih 1.384 baris (1.107 latih dan 277 uji), dan metrik Random Forest pada data uji sesuai tabel hasil (R² 87,14%, MAE Rp 354.905.653, MdAPE 14,17%). Seluruh proses acak memakai `random_state=42`, tetapi angka dapat berbeda tipis pada versi `scikit-learn` yang berbeda.
+4. Jalankan **`prediksi.ipynb`** dari sel paling atas secara berurutan (*Restart & Run All*). Beberapa sel memakai variabel dari sel sebelumnya, sehingga menjalankan ulang sel di tengah dapat menyebabkan `KeyError`. Tuning penuh lima model membutuhkan sekitar 5 menit pada environment ini; durasi bergantung pada perangkat. Atau jalankan pipeline CLI: `python main.py` (mode cepat dengan `BEST_RF_PARAMS`) / `python main.py --grid-search` (tuning penuh ke-5 kandidat model).
+5. Periksa hasil: data mentah 2.020 baris, data bersih 1.384 listing, 97 premium dikecualikan, lalu 1.287 masuk pemodelan (1.030 latih dan 257 uji). Random Forest menghasilkan MAPE uji 21,82%. Untuk mengulang hasil kandidat ensemble yang mencapai target, gunakan skrip eksperimen di atas. Proses acak memakai `random_state=42` dan hasil dapat berbeda tipis menurut versi `scikit-learn`.
 6. (Opsional) Demo web: `pip install streamlit altair`, lalu `streamlit run app.py`.
 
 ## Keterbatasan
 
 - Target adalah harga penawaran, bukan harga transaksi.
+- Cakupan model dibatasi pada harga penawaran sampai Rp4 miliar; 97 listing di atas batas tetap ada di data bersih, tetapi tidak diwakili model.
 - Data hanya dari satu platform (Rumah123) dan satu periode (Maret sampai Mei 2024), sehingga dapat berbeda dari kondisi pasar saat ini.
-- Tidak tersedia tanggal listing, koordinat, tahun bangun, kondisi bangunan, maupun status sertifikat. Ini kemungkinan penyebab utama error tinggi (MAPE 32,57%) di Kota Yogyakarta, tempat harga bergantung pada lokasi mikro.
-- Sebaran wilayah timpang, sehingga hasil tidak digeneralisasi ke seluruh DIY. Evaluasi Kulon Progo/Gunung Kidul hanya berdasar 7 sampel uji.
+- Tidak tersedia tanggal listing, koordinat, tahun bangun, kondisi bangunan, maupun status sertifikat. Lokasi mikro masih bisa menjelaskan sebagian error.
+- Sebaran wilayah timpang, sehingga hasil tidak digeneralisasi ke seluruh DIY. Evaluasi Kulon Progo/Gunung Kidul hanya berdasar 6 sampel uji.
 - Pembersihan properti non-hunian berbasis kata kunci pada judul dan dapat meleset. Ambang jumlah kamar paling sensitif dan perlu dikonfirmasi pelaku pasar.
 - Pemetaan wilayah administratif dibuat manual dan perlu diverifikasi dengan data batas resmi.
-- Model sedikit *overfitting* ringan (R² latih 0,922 vs uji 0,871) dan cenderung memprediksi terlalu rendah untuk rumah mahal.
-- Target MAPE ≤ 20% secara global belum tercapai (21,56%), meskipun pada wilayah Sleman sudah mencapai 19,08%, dan error terbesar (MAPE 32,57%, MAE Rp 718,4 juta) terjadi di Kota Yogyakarta.
-- Seluruh 5 kandidat model telah di-*tuning* dengan menyertakan kondisi `None` (360 kombinasi / 1.800 fit CV), sehingga keterbatasan akurasi terutama berasal dari absennya fitur lokasi mikro dan kondisi fisik bangunan, bukan kurangnya eksplorasi model.
+- Random Forest di kalkulator masih di atas target MAPE ≤ 20%. Hasil ensemble di bawah target berlaku untuk evaluasi eksperimen pada data ini.
+- Hasil evaluasi berasal dari satu split test; perubahan MAPE 21,56% ke 21,82% bukan perbandingan pada listing uji yang sama.
+- Lokasi mikro dan kondisi fisik bangunan berpotensi menjelaskan sebagian galat. Percobaan kandidat mengubah beberapa komponen sekaligus sehingga kontribusi individualnya belum diketahui.
 
 ## Lisensi, Etika, dan Sitasi
 

@@ -40,8 +40,8 @@ class TestPreprocessingAndLeakage(unittest.TestCase):
         df_with_model = add_wilayah_model(self.df_clean)
         train, test = split_train_test(df_with_model)
 
-        self.assertEqual(len(train), 1107)
-        self.assertEqual(len(test), 277)
+        self.assertEqual(len(train), 1030)
+        self.assertEqual(len(test), 257)
 
         overlap = test["deskripsi"].str.lower().isin(train["deskripsi"].str.lower()).sum()
         self.assertEqual(int(overlap), 0)
@@ -60,8 +60,9 @@ class TestPreprocessingAndLeakage(unittest.TestCase):
     def test_full_preprocessing_invariants_and_roundtrip(self):
         prep = run_preprocessing_pipeline(self.df_clean)
 
-        self.assertEqual(prep.X_train_final.shape, (1107, 6))
-        self.assertEqual(prep.X_test_final.shape, (277, 6))
+        self.assertEqual(prep.X_train_final.shape, (1030, 6))
+        self.assertEqual(prep.X_test_final.shape, (257, 6))
+        self.assertEqual(prep.n_listing_premium_dikecualikan, 97)
         self.assertEqual(list(prep.X_train_final.columns), FITUR_FINAL)
         self.assertEqual(list(prep.X_test_final.columns), FITUR_FINAL)
 
@@ -72,8 +73,8 @@ class TestPreprocessingAndLeakage(unittest.TestCase):
             tmp_path = Path(tmpdir)
             save_preprocessed_artifacts(prep, output_dir=tmp_path)
             loaded = load_or_build_preprocessed_data(processed_dir=tmp_path)
-            self.assertEqual(loaded.X_train_final.shape, (1107, 6))
-            self.assertEqual(loaded.X_test_final.shape, (277, 6))
+            self.assertEqual(loaded.X_train_final.shape, (1030, 6))
+            self.assertEqual(loaded.X_test_final.shape, (257, 6))
             self.assertEqual(loaded.kategori_wilayah, prep.kategori_wilayah)
 
     def test_feature_selection_metrics(self):

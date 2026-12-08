@@ -109,6 +109,7 @@ POLA_USAHA: str = (
 # Ambang batas domain cleaning (usulan kerja peneliti)
 MIN_HARGA: float = 5e7
 MAX_HARGA: float = 2e10
+MAX_HARGA_MODEL: float = 4e9
 MAX_KAMAR: int = 10
 MIN_LUAS: float = 15.0
 MAX_LUAS_BANGUNAN: float = 5000.0
@@ -118,10 +119,10 @@ MIN_HARGA_PER_M2_TANAH: float = 1e6
 BEST_RF_PARAMS: dict[str, object] = {
     "bootstrap": True,
     "max_depth": None,
-    "max_features": "sqrt",
+    "max_features": 0.5,
     "min_samples_leaf": 2,
     "min_samples_split": 5,
-    "n_estimators": 300,
+    "n_estimators": 200,
     "n_jobs": -1,
     "random_state": RANDOM_STATE,
 }

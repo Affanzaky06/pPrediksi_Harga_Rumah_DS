@@ -64,7 +64,7 @@ pages = [
         title="Metodologi & evaluasi",
         icon=":material/menu_book:",
         # help=(
-        #     "Evaluasi model pada 277 data uji, benchmark 5 algoritma, grafik Aktual vs Prediksi, "
+        #     "Evaluasi model pada data uji, benchmark 5 algoritma, grafik Aktual vs Prediksi, "
         #     "analisis residual, dan alur pipeline CRISP-DM."
         # ),
     ),
@@ -75,6 +75,7 @@ current_page = st.navigation(pages, position="top")
 with st.sidebar:
     st.subheader("Proyek Data Science", icon=":material/real_estate_agent:")
     st.badge("Model aktif & siap demo", icon=":material/check_circle:", color="green")
+    st.caption("Cakupan model: rumah dengan harga penawaran <= Rp 4 miliar.")
     st.caption(
         "Prediksi harga penawaran rumah di wilayah D.I. Yogyakarta berbasis data Rumah123."
     )
@@ -101,7 +102,8 @@ with st.sidebar:
 
 st.title("Prediksi harga rumah D.I. Yogyakarta", icon=":material/real_estate_agent:")
 st.caption(
-    "Dashboard demo interaktif estimasi harga pasar properti residensial menggunakan "
+    "Estimasi untuk rumah dengan harga penawaran sampai Rp 4 miliar. Rumah premium di luar cakupan model. "
+    "Model menggunakan "
     "Random Forest Regressor teroptimasi dengan Stratified Group Split."
 )
 

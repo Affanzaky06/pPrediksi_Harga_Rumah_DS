@@ -71,6 +71,14 @@ def run_pipeline(
     print("\n=== CLEANING LOG ===")
     print(log_df.to_string(index=False))
     print("\n=== EVALUASI TEST SET ===")
+    print(
+        f"Cakupan harga: <= Rp {prep.scope_harga_maks:,.0f} | "
+        f"Listing premium dikecualikan: {prep.n_listing_premium_dikecualikan}"
+    )
+    print(
+        f"Sampel in-scope: {len(prep.train_df) + len(prep.test_df)} "
+        f"({len(prep.train_df)} latih / {len(prep.test_df)} uji)"
+    )
     print(f"R2 Score   : {metrics['r2'] * 100:.2f}%")
     print(f"MAE Rupiah : Rp {metrics['mae_rupiah']:,.0f}")
     print(f"RMSE Rupiah: Rp {metrics['rmse_rupiah']:,.0f}")

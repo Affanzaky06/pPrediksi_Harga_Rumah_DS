@@ -27,7 +27,9 @@ is_dark = st.context.theme.type == "dark"
 st.subheader("Kinerja model pada unseen test set", icon=":material/fact_check:")
 st.caption(
     f"Evaluasi langsung pada **{eval_data['n_test']}** data uji "
-    f"(dipisahkan dari **{eval_data['n_train']}** data latih dengan Stratified Group Split, 0 kebocoran judul)."
+    f"(dari **{eval_data['n_train']}** data latih, Stratified Group Split, 0 kebocoran judul). "
+    f"Cakupan harga <= Rp {eval_data['scope_harga_maks']:,.0f}; "
+    f"{eval_data['n_listing_premium_dikecualikan']} listing premium dikecualikan sebelum split."
 )
 
 with st.grid(4, gap="medium"):
@@ -113,12 +115,12 @@ with st.container(border=True):
     st.mermaid_chart(
         """
         flowchart LR
-            A["Data Mentah (2.020 baris)"] --> B["Parsing & Koreksi Wilayah (154 listing)"]
-            B --> C["Cleaning Berurutan (1.384 baris bersih)"]
-            C --> D["StratifiedGroupKFold (1.107 Train / 277 Test)"]
+            A["Data Mentah (2.020 baris)"] --> B["Cleaning valid (1.384 listing)"]
+            B --> C["Cakupan <= Rp4 miliar (1.287; 97 premium dikecualikan)"]
+            C --> D["StratifiedGroupKFold (1.030 Train / 257 Test)"]
             D --> E["Imputasi Train-Only + Log10 + StandardScaler"]
             E --> F["Seleksi Fitur: VIF & Drop-Column CV (6 Fitur)"]
-            F --> G["Tuning 5 Model (GridSearchCV + Kondisi None) → Random Forest (300 trees, max_depth=None, max_features='sqrt')"]
+            F --> G["Tuning 5 Model (GridSearchCV + Kondisi None) → Random Forest (200 trees, max_depth=None, max_features=0.5)"]
         """,
         alt="Diagram alur pipeline Data Science dari data mentah hingga prediksi Streamlit",
     )
@@ -164,7 +166,7 @@ with st.container(border=True):
         {"Komponen": "Imputasi & encoding", "Implementasi": "Median train-only (KT=3, KM=2), OHE wilayah (baseline: Bantul)"},
         {"Komponen": "Transformasi & scaling", "Implementasi": "Log10 target & luas; StandardScaler fit hanya pada data train"},
         {"Komponen": "Pemilihan & tuning model", "Implementasi": "5 kandidat di-tuning via GridSearchCV (GroupKFold 5-fold, termasuk opsi None)"},
-        {"Komponen": "Model final terpilih", "Implementasi": "RandomForestRegressor (n_estimators=300, max_depth=None, max_features='sqrt', min_samples_leaf=2, min_samples_split=5, bootstrap=True)"},
+        {"Komponen": "Model final terpilih", "Implementasi": "RandomForestRegressor (n_estimators=200, max_depth=None, max_features=0.5, min_samples_leaf=2, min_samples_split=5, bootstrap=True)"},
     ])
     st.table(spec_df, alt="Ringkasan spesifikasi teknis tiap tahap pipeline machine learning")
 

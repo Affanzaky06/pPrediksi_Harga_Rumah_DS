@@ -14,6 +14,7 @@ from house_price.config import (
     BASELINE_WILAYAH,
     FITUR_FINAL,
     KOLOM_SCALE,
+    MAX_HARGA_MODEL,
     PROCESSED_DATA_DIR,
     RANDOM_STATE,
     RAW_DATA_PATH,
@@ -41,6 +42,13 @@ class PreprocessedData:
     kategori_wilayah: list[str]
     fitur_final: list[str]
     kolom_scale: list[str]
+    scope_harga_maks: float
+    n_listing_premium_dikecualikan: int
+
+
+def apply_model_price_scope(df_clean: pd.DataFrame) -> pd.DataFrame:
+    """Memilih listing dalam cakupan model rumah biasa (harga <= Rp4 miliar)."""
+    return df_clean.loc[df_clean["harga"] <= MAX_HARGA_MODEL].copy()
 
 
 def add_wilayah_model(df_clean: pd.DataFrame) -> pd.DataFrame:
@@ -56,7 +64,8 @@ def split_train_test(
     random_state: int = RANDOM_STATE,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Membagi data menjadi train/test (80/20) terstratifikasi dan dikelompokkan per deskripsi."""
-    df_ready = add_wilayah_model(df_clean) if "wilayah_model" not in df_clean.columns else df_clean
+    df_ready = apply_model_price_scope(df_clean)
+    df_ready = add_wilayah_model(df_ready) if "wilayah_model" not in df_ready.columns else df_ready
     grup_split = df_ready["deskripsi"].str.lower()
     sgkf = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
     idx_train, idx_test = next(sgkf.split(df_ready, df_ready["wilayah_model"], groups=grup_split))
@@ -113,6 +122,7 @@ def run_preprocessing_pipeline(
 ) -> PreprocessedData:
     """Menjalankan seluruh tahap preprocessing tanpa data leakage."""
     train_split, test_split = split_train_test(df_clean, random_state=random_state)
+    n_listing_premium_dikecualikan = len(df_clean) - len(train_split) - len(test_split)
     train_imp, test_imp, median_train = impute_missing_from_train(train_split, test_split)
 
     X_train_raw = build_feature_matrix(train_imp)
@@ -149,6 +159,8 @@ def run_preprocessing_pipeline(
         kategori_wilayah=kategori_wilayah,
         fitur_final=list(FITUR_FINAL),
         kolom_scale=list(KOLOM_SCALE),
+        scope_harga_maks=MAX_HARGA_MODEL,
+        n_listing_premium_dikecualikan=n_listing_premium_dikecualikan,
     )
 
 
@@ -172,7 +184,11 @@ def load_or_build_preprocessed_data(
     artifact_path = processed_dir / "preprocessing_artifacts.joblib"
     if artifact_path.exists() and not force_rebuild:
         prep = joblib.load(artifact_path)
-        if isinstance(prep, PreprocessedData) and list(prep.X_train_final.columns) == FITUR_FINAL:
+        if (
+            isinstance(prep, PreprocessedData)
+            and getattr(prep, "scope_harga_maks", None) == MAX_HARGA_MODEL
+            and list(prep.X_train_final.columns) == FITUR_FINAL
+        ):
             return prep
 
     df_clean = load_or_build_clean_data(
